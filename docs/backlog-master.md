@@ -6,7 +6,7 @@ Data de consolidacao:
 
 Ultima atualizacao:
 
-- 2026-11-23
+- 2026-11-24
 
 Objetivo:
 
@@ -2478,7 +2478,7 @@ Nota de conclusao 2026-11-21:
 
 ### 44. Simplificar a listagem de Mesas com filtro único e cards compactos
 
-Status: Concluido no frontend e implantado em producao em 2026-11-21; backend complementar pendente
+Status: Concluido, implantado e validado em producao em 2026-11-24
 
 Prioridade: P1
 
@@ -2505,7 +2505,7 @@ Entrega:
 
 - PR 1 (frontend): cards compactos e vocabulário financeiro/ocupação, com formatadores testados
 - PR 2 (frontend): hook `useMesaListFilters`, `MesaFiltersSheet`, novo topo, filtro único, restauração de rolagem
-- tarefa de backend separada, nao bloqueante (pendente): `maxCost`/`minCost` com `COALESCE(accessCost, entryFee)`; checagem de saldo da descoberta para qualquer custo > 0; recomendação “Sem custo de entrada” baseada no custo efetivo
+- tarefa de backend separada (concluida em 2026-11-24): `maxCost`/`minCost` com `COALESCE(accessCost, entryFee)`; checagem de saldo da descoberta para qualquer custo > 0; recomendação “Sem custo de entrada” baseada no custo efetivo
 
 Limites:
 
@@ -2520,13 +2520,14 @@ Critérios de aceite (resumo; lista completa na especificação, §10):
 - nenhum card mostra custo positivo como grátis; ocupação aparece uma vez; restrição aparece como texto
 - validar 320/375/430 px, desktop, zoom de 200% e teclado
 
-Nota de conclusao 2026-11-21:
+Nota de conclusao 2026-11-21 (frontend) e 2026-11-24 (backend):
 
 - entrega de frontend concluida no commit `0cd196b` (PR #20) e implantada no deploy `44935662804`
 - topo sem banner, abas ou chips: busca e painel `Filtros`, com `Ver planos` apenas para quem nao tem plano
 - `useMesaListFilters` usa a URL como fonte do estado aplicado, aplica na pagina 1, descarta no cancelar, limpa tudo e restaura a rolagem ao voltar do detalhe
 - cards compactos em `MesaDiscoveryCard`/`MyMesaCard`, com formatadores cobertos por `mesa-formatters.test.ts`, `mesa-list-filters.test.ts` e `mesa-filters-sheet.test.tsx`
-- pendente (nao bloqueante): tarefa de backend da secao `Entrega` — hoje [`discover-mesas.service.ts`](/Users/roberson/dev/personal/boteco12-stack/boteco12-api/src/services/bolao/discover-mesas.service.ts:216) filtra `accessCost` cru, so checa saldo quando a categoria e `PAID` e rotula qualquer categoria diferente de `PAID` como sem custo
+- backend concluido no commit `5c759ba`: saldo classificado pelo custo efetivo > 0 (nao mais pela categoria), recomendacao baseada no custo efetivo, filtros com `COALESCE(accessCost, entryFee)` e `accessState()` morto removido; coberto em `mesa-discovery.postgres.test.js`
+- implantado e validado em producao no deploy `45299545091` (2026-11-24, versao `2f36b53e`)
 
 Especificação detalhada:
 
