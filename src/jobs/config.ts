@@ -1,4 +1,7 @@
+import { Config, Effect, Option } from 'effect'
 import { z } from 'zod'
+
+import { providerFromEnv } from '../lib/effect/config'
 
 const boolFromEnv = z.preprocess(value => {
   if (typeof value === 'boolean') return value
@@ -19,15 +22,46 @@ const bullmqEnvSchema = z.object({
 
 export type BullmqConfig = z.infer<typeof bullmqEnvSchema>
 
+/**
+ * Leitura bruta via `Config` do Effect; a validação continua no Zod acima para
+ * preservar exatamente as regras e mensagens já usadas pelo worker.
+ */
+const rawBullmqConfig = Config.all({
+  REDIS_URL: Config.string('REDIS_URL').pipe(Config.option),
+  BULLMQ_PREFIX: Config.string('BULLMQ_PREFIX').pipe(Config.option),
+  BULLMQ_WORKER_CONCURRENCY: Config.string(
+    'BULLMQ_WORKER_CONCURRENCY'
+  ).pipe(Config.option),
+  BULLMQ_REGISTER_SCHEDULES: Config.string(
+    'BULLMQ_REGISTER_SCHEDULES'
+  ).pipe(Config.option),
+  WORKER_HEALTH_PORT: Config.string('WORKER_HEALTH_PORT').pipe(
+    Config.option
+  ),
+})
+
 export function loadBullmqConfig(
   env: NodeJS.ProcessEnv = process.env
 ): BullmqConfig {
+  const raw = Effect.runSync(
+    rawBullmqConfig.pipe(Effect.withConfigProvider(providerFromEnv(env)))
+  )
+
   const parsed = bullmqEnvSchema.safeParse({
-    REDIS_URL: env.REDIS_URL,
-    BULLMQ_PREFIX: env.BULLMQ_PREFIX ?? 'boteco12',
-    BULLMQ_WORKER_CONCURRENCY: env.BULLMQ_WORKER_CONCURRENCY ?? '1',
-    BULLMQ_REGISTER_SCHEDULES: env.BULLMQ_REGISTER_SCHEDULES ?? 'true',
-    WORKER_HEALTH_PORT: env.WORKER_HEALTH_PORT ?? '3002',
+    REDIS_URL: Option.getOrUndefined(raw.REDIS_URL),
+    BULLMQ_PREFIX: Option.getOrElse(raw.BULLMQ_PREFIX, () => 'boteco12'),
+    BULLMQ_WORKER_CONCURRENCY: Option.getOrElse(
+      raw.BULLMQ_WORKER_CONCURRENCY,
+      () => '1'
+    ),
+    BULLMQ_REGISTER_SCHEDULES: Option.getOrElse(
+      raw.BULLMQ_REGISTER_SCHEDULES,
+      () => 'true'
+    ),
+    WORKER_HEALTH_PORT: Option.getOrElse(
+      raw.WORKER_HEALTH_PORT,
+      () => '3002'
+    ),
   })
 
   if (!parsed.success) {

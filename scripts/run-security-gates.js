@@ -13,6 +13,7 @@ const gates = [
   'test:competition',
   'test:payments',
   'test:benefits',
+  'test:config',
   'test:worker',
   'test:teams',
   'test:security',
