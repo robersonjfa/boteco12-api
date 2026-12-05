@@ -20,6 +20,16 @@ import {
  * - `X-Idempotency-Key` centralizado para toda mutação;
  * - timeout de 15s por tentativa (mesmo valor do cliente anterior).
  */
+/** Base URL do MP, respeitando override de sandbox/mock. */
+export function mercadoPagoBaseUrl(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return (
+    env.MP_API_BASE_URL?.replace(/\/+$/, '') ??
+    'https://api.mercadopago.com'
+  )
+}
+
 export class MercadoPagoError extends Data.TaggedError('MercadoPagoError')<{
   readonly operation: string
   readonly statusCode: number | null
