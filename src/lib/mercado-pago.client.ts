@@ -6,6 +6,7 @@ import {
   MercadoPagoService,
   MercadoPagoServiceApi,
   makeMercadoPagoService,
+  mercadoPagoBaseUrl,
 } from './effect/mercado-pago.service'
 
 /**
@@ -36,9 +37,7 @@ export class MercadoPagoClient {
   constructor(accessToken: string) {
     this.service = makeMercadoPagoService({
       accessToken,
-      baseUrl:
-        process.env.MP_API_BASE_URL?.replace(/\/+$/, '') ??
-        'https://api.mercadopago.com',
+      baseUrl: mercadoPagoBaseUrl(),
     })
   }
 
