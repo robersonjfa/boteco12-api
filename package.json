@@ -65,6 +65,7 @@
     "test:monthly-rankings": "node scripts/validate-monthly-rankings.js",
     "test:minis:postgres": "npm run build && B12_POSTGRES_INTEGRATION=true node --test tests/mini-duels.postgres.test.js tests/mini-duels-mode.test.js tests/mini-http.postgres.test.js tests/duel-gamification.postgres.test.js tests/duel-gamification-events.postgres.test.js tests/duel-decline.postgres.test.js",
     "test:minis": "npm run build && node --test tests/mini-duels-mode.test.js",
+    "test:wallet:postgres": "npm run build && B12_POSTGRES_INTEGRATION=true node --test tests/wallet.postgres.test.js",
     "test:effect": "npm run build && node --test tests/effect-config.test.js tests/effect-io.test.js"
   },
   "prisma": {
