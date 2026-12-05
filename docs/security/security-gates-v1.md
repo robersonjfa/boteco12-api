@@ -12,6 +12,7 @@ relatório por 30 dias e só permite build da imagem e deploy após aprovação.
 | `test:competition` | Regras, concorrência e integridade de rodada/Mesa/convite | Qualquer regressão |
 | `test:payments` | Mercado Pago, conciliação e assinatura | Qualquer regressão |
 | `test:benefits` | Inventário e consumo atômico | Qualquer regressão |
+| `test:effect` | Config e I/O Effect (boot, logger, BullMQ, Mercado Pago e e-mail) | Qualquer regressão |
 | `test:worker` | Filas e idempotência | Qualquer regressão |
 | `test:teams` | Seeds e permissões de times | Qualquer regressão |
 | `test:security` | CSRF, sessão, RBAC, identidade, privacidade, headers, rate limit e rotas | Qualquer regressão |

@@ -62,27 +62,14 @@ import {
   loadSessionSecurityConfig,
   sessionCookieOptions,
 } from './lib/session-security'
+import { loadAppConfig } from './lib/effect/config'
 
 dotenv.config()
 
-const SESSION_SECRET = process.env.SESSION_SECRET
-if (!SESSION_SECRET) {
-  throw new Error('SESSION_SECRET nao configurado no ambiente')
-}
-
-const REDIS_URL = process.env.REDIS_URL
-if (!REDIS_URL) {
-  throw new Error('REDIS_URL nao configurado para sessoes compartilhadas')
-}
-
-const allowedOrigins = (
-  process.env.CORS_ALLOWED_ORIGINS ??
-  process.env.FRONTEND_ORIGIN ??
-  ''
-)
-  .split(',')
-  .map(origin => origin.trim())
-  .filter(Boolean)
+const appConfig = loadAppConfig()
+const SESSION_SECRET = appConfig.sessionSecret
+const REDIS_URL = appConfig.redisUrl
+const allowedOrigins = appConfig.allowedOrigins
 
 const sessionSecurityConfig = loadSessionSecurityConfig()
 const sessionCookie = sessionCookieOptions()
@@ -268,7 +255,7 @@ app.get('/', (_req, res) => {
 ====================================================== */
 app.use(errorHandler)
 
-const PORT = Number(process.env.PORT ?? 3001)
+const PORT = appConfig.port
 
 async function start() {
   await ensureRedisSessionStoreReady()

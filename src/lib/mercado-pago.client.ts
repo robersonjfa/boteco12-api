@@ -1,9 +1,21 @@
-import axios, { AxiosInstance } from 'axios'
 import { randomUUID } from 'crypto'
+import { Cause, Effect, Exit, Option } from 'effect'
 import { AppError } from '../errors/AppError'
+import {
+  MercadoPagoError,
+  MercadoPagoService,
+  MercadoPagoServiceApi,
+  makeMercadoPagoService,
+} from './effect/mercado-pago.service'
 
 /**
  * Cliente HTTP para a API do Mercado Pago.
+ *
+ * A implementação Effect vive em `lib/effect/mercado-pago.service` (retry,
+ * timeout e erros tipados). Esta classe continua sendo a borda assíncrona
+ * usada pelos services Express, com os mesmos métodos e o mesmo erro
+ * propagado: falhas do axios chegam ao chamador como antes, após as
+ * tentativas seguras.
  *
  * Usa `MP_API_BASE_URL` (default: https://api.mercadopago.com) para
  * permitir uso em sandbox ou ambientes mockados sem mudar código.
@@ -19,19 +31,36 @@ function assertPaymentId(paymentId: string): string {
 }
 
 export class MercadoPagoClient {
-  private readonly http: AxiosInstance
+  private readonly service: MercadoPagoServiceApi
 
-  constructor(private readonly accessToken: string) {
-    this.http = axios.create({
-      baseURL:
+  constructor(accessToken: string) {
+    this.service = makeMercadoPagoService({
+      accessToken,
+      baseUrl:
         process.env.MP_API_BASE_URL?.replace(/\/+$/, '') ??
         'https://api.mercadopago.com',
-      timeout: 15_000,
-      headers: {
-        Authorization: `Bearer ${this.accessToken}`,
-        'Content-Type': 'application/json',
-      },
     })
+  }
+
+  private async run<A>(
+    effect: Effect.Effect<A, MercadoPagoError, MercadoPagoService>
+  ): Promise<A> {
+    const exit = await Effect.runPromiseExit(
+      effect.pipe(Effect.provideService(MercadoPagoService, this.service))
+    )
+
+    if (Exit.isSuccess(exit)) return exit.value
+
+    // Mantém o comportamento anterior: o chamador recebe o erro original.
+    const failure = Cause.failureOption(exit.cause)
+    if (Option.isSome(failure)) {
+      if (failure.value instanceof MercadoPagoError) {
+        throw failure.value.cause ?? failure.value
+      }
+      throw failure.value
+    }
+
+    throw Cause.squash(exit.cause)
   }
 
   // ----------------------------------------------------------------
@@ -42,16 +71,20 @@ export class MercadoPagoClient {
     body: Record<string, unknown>,
     idempotencyKey: string = randomUUID()
   ) {
-    const { data } = await this.http.post('/checkout/preferences', body, {
-      headers: { 'X-Idempotency-Key': idempotencyKey },
-    })
-    return data
+    return this.run(
+      Effect.flatMap(MercadoPagoService, service =>
+        service.createPreference(body, idempotencyKey)
+      )
+    )
   }
 
   async getPayment(paymentId: string) {
     const safePaymentId = assertPaymentId(paymentId)
-    const { data } = await this.http.get(`/v1/payments/${safePaymentId}`)
-    return data
+    return this.run(
+      Effect.flatMap(MercadoPagoService, service =>
+        service.getPayment(safePaymentId)
+      )
+    )
   }
 
   /**
@@ -61,13 +94,13 @@ export class MercadoPagoClient {
    */
   async refundPayment(paymentId: string, amount?: number) {
     const safePaymentId = assertPaymentId(paymentId)
-    const body = amount != null ? { amount } : {}
-    const { data } = await this.http.post(
-      `/v1/payments/${safePaymentId}/refunds`,
-      body,
-      { headers: { 'X-Idempotency-Key': randomUUID() } }
+    const idempotencyKey = randomUUID()
+
+    return this.run(
+      Effect.flatMap(MercadoPagoService, service =>
+        service.refundPayment(safePaymentId, amount, idempotencyKey)
+      )
     )
-    return data
   }
 
   // ----------------------------------------------------------------
@@ -75,8 +108,11 @@ export class MercadoPagoClient {
   // ----------------------------------------------------------------
 
   async getSubscription(subscriptionId: string) {
-    const { data } = await this.http.get(`/preapproval/${subscriptionId}`)
-    return data
+    return this.run(
+      Effect.flatMap(MercadoPagoService, service =>
+        service.getSubscription(subscriptionId)
+      )
+    )
   }
 
   /**
@@ -84,11 +120,12 @@ export class MercadoPagoClient {
    * MP usa PUT em /preapproval/:id com status=cancelled.
    */
   async cancelSubscription(subscriptionId: string) {
-    const { data } = await this.http.put(
-      `/preapproval/${subscriptionId}`,
-      { status: 'cancelled' },
-      { headers: { 'X-Idempotency-Key': randomUUID() } }
+    const idempotencyKey = randomUUID()
+
+    return this.run(
+      Effect.flatMap(MercadoPagoService, service =>
+        service.cancelSubscription(subscriptionId, idempotencyKey)
+      )
     )
-    return data
   }
 }

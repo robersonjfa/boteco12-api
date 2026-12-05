@@ -1,6 +1,12 @@
 import { logger } from './logger'
 import nodemailer from 'nodemailer'
 import { maskEmail } from '../security/privacy'
+import {
+  EmailMessage,
+  EmailSenderApi,
+  makeEmailSender,
+  runEmailSender,
+} from './effect/email.service'
 
 /**
  * Abstração de envio de email.
@@ -8,40 +14,41 @@ import { maskEmail } from '../security/privacy'
  * Em desenvolvimento: implementação console que apenas loga.
  * Em produção: exige provedor real configurado. Sem isso, a API falha no boot
  * para evitar recuperação de senha aberta ou links de preview expostos.
+ *
+ * O envio em si passa pelo serviço Effect (`lib/effect/email.service`); esta
+ * interface segue em `Promise` para não quebrar controllers e testes.
  */
 export interface EmailService {
-  send(input: {
-    to: string
-    subject: string
-    html: string
-    text: string
-  }): Promise<void>
+  send(input: EmailMessage): Promise<void>
 }
 
 class ConsoleEmailService implements EmailService {
-  async send({ to, subject, html, text }: {
-    to: string
-    subject: string
-    html: string
-    text: string
-  }): Promise<void> {
-    logger.info(
-      { recipient: maskEmail(to), template: 'email', length: text.length },
-      '📧 [DEV] Email simulado enviado (configure EMAIL_PROVIDER em produção)'
-    )
-
-    if (process.env.NODE_ENV !== 'production') {
-      logger.debug(
+  private readonly sender = makeEmailSender(
+    'console',
+    async ({ to, text }: EmailMessage) => {
+      logger.info(
         { recipient: maskEmail(to), template: 'email', length: text.length },
-        '📧 conteúdo sensível do email omitido do log'
+        '📧 [DEV] Email simulado enviado (configure EMAIL_PROVIDER em produção)'
       )
+
+      if (process.env.NODE_ENV !== 'production') {
+        logger.debug(
+          { recipient: maskEmail(to), template: 'email', length: text.length },
+          '📧 conteúdo sensível do email omitido do log'
+        )
+      }
     }
+  )
+
+  async send(input: EmailMessage): Promise<void> {
+    await runEmailSender(this.sender, input)
   }
 }
 
 class SmtpEmailService implements EmailService {
   private readonly transporter
   private readonly from: string
+  private readonly sender: EmailSenderApi
 
   constructor() {
     const host = process.env.SMTP_HOST
@@ -63,26 +70,24 @@ class SmtpEmailService implements EmailService {
       secure: process.env.SMTP_SECURE === 'true',
       auth: { user, pass },
     })
+    this.sender = makeEmailSender('smtp', input =>
+      this.transporter.sendMail({
+        from: this.from,
+        to: input.to,
+        subject: input.subject,
+        html: input.html,
+        text: input.text,
+        disableFileAccess: true,
+        disableUrlAccess: true,
+      })
+    )
   }
 
-  async send({ to, subject, html, text }: {
-    to: string
-    subject: string
-    html: string
-    text: string
-  }): Promise<void> {
-    await this.transporter.sendMail({
-      from: this.from,
-      to,
-      subject,
-      html,
-      text,
-      disableFileAccess: true,
-      disableUrlAccess: true,
-    })
+  async send(input: EmailMessage): Promise<void> {
+    await runEmailSender(this.sender, input)
 
     logger.info(
-      { recipient: maskEmail(to), template: 'email' },
+      { recipient: maskEmail(input.to), template: 'email' },
       'Email enviado via SMTP'
     )
   }
