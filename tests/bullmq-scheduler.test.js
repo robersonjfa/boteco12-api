@@ -12,10 +12,15 @@ const {
 } = require('../dist/jobs/constants')
 const {
   getRequiredSchedules,
+  registerBoteco12Schedules,
 } = require('../dist/jobs/register-schedules')
 const {
   DEFAULT_JOB_OPTIONS,
 } = require('../dist/jobs/default-job-options')
+const {
+  getBullmqConnectionOptions,
+} = require('../dist/jobs/redis-connection')
+const { logger } = require('../dist/lib/logger')
 const {
   listRoutableJobNames,
   processBoteco12Job,
@@ -125,6 +130,61 @@ test('timezone America/Sao_Paulo deriva periodRef correto no virada do mes', () 
   // Still July in Sao Paulo (2026-08-01 00:30 UTC = July 31 21:30 BRT)
   const stillJuly = new Date('2026-08-01T00:30:00.000Z')
   assert.equal(periodRefFromDate(stillJuly, 'America/Sao_Paulo'), '2026-07')
+})
+
+test('registro de schedules usa Job Scheduler do BullMQ 6 sem APIs legadas de repeat', async t => {
+  const originalInfo = logger.info
+  t.after(() => {
+    logger.info = originalInfo
+  })
+  logger.info = () => {}
+
+  const calls = []
+  const fakeQueue = {
+    async upsertJobScheduler(schedulerId, repeat, template) {
+      calls.push({ schedulerId, repeat, template })
+      return { id: `job:${schedulerId}` }
+    },
+    getRepeatableJobs() {
+      throw new Error('API legada de repeat nao deve ser usada')
+    },
+    add() {
+      throw new Error('Queue.add com repeat nao deve ser usado')
+    },
+  }
+
+  const schedules = await registerBoteco12Schedules(fakeQueue)
+
+  assert.equal(calls.length, schedules.length)
+  for (const schedule of getRequiredSchedules()) {
+    const call = calls.find(item => item.schedulerId === schedule.schedulerId)
+    assert.ok(call, `schedule ${schedule.schedulerId} deve ser registrado`)
+    assert.deepEqual(
+      call.repeat,
+      schedule.everyMs != null
+        ? { every: schedule.everyMs }
+        : { pattern: schedule.pattern, tz: schedule.tz }
+    )
+    assert.equal(call.template.name, schedule.jobName)
+    assert.deepEqual(call.template.data, { source: 'bullmq-scheduler' })
+    assert.equal(call.template.opts, DEFAULT_JOB_OPTIONS)
+    assert.equal('repeat' in call.template.opts, false)
+  }
+})
+
+test('conexao Redis do BullMQ preserva opcoes para Redis e TLS', () => {
+  const plain = getBullmqConnectionOptions('redis://:dummy@redis.internal:6380/2')
+  assert.equal(plain.host, 'redis.internal')
+  assert.equal(plain.port, 6380)
+  assert.equal(plain.db, 2)
+  assert.equal(plain.password, 'dummy')
+  assert.equal(plain.maxRetriesPerRequest, null)
+  assert.equal(plain.enableReadyCheck, true)
+  assert.equal('tls' in plain, false)
+
+  const secure = getBullmqConnectionOptions('rediss://redis.internal')
+  assert.equal(secure.port, 6380)
+  assert.deepEqual(secure.tls, {})
 })
 
 test('retry e retencao padrao usam backoff exponencial', () => {
