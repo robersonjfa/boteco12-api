@@ -28,7 +28,7 @@ function mockProUser() {
     subscription: {
       status: 'ACTIVE',
       plan: 'MONTHLY',
-      endAt: new Date('2027-01-01T00:00:00Z'),
+      endAt: new Date('2099-01-01T00:00:00Z'),
     },
   }
 }
